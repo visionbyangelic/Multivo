@@ -373,11 +373,14 @@ function msgTime(iso) {
 }
 
 // ---------- saved state (localStorage) ----------
-// Server URL is EMPTY by default on purpose: the Android default
-// http://10.0.2.2:8080 only works from an Android emulator, never from a
-// real iPhone. The user types their own server address on first run.
+// The live server is the default: tapping Go online connects straight to
+// it, the same address the Android app uses. A saved address still wins
+// over this default. (The old Android emulator address
+// http://10.0.2.2:8080 never worked from a real iPhone, so the default
+// is the live server, not an empty box.)
+const DEFAULT_SERVER_URL = 'https://multivo.onrender.com';
 const store = {
-  get serverUrl() { return (localStorage.getItem('mv_server_url') || '').trim(); },
+  get serverUrl() { return (localStorage.getItem('mv_server_url') || DEFAULT_SERVER_URL).trim(); },
   set serverUrl(v) { localStorage.setItem('mv_server_url', (v || '').trim()); },
   get token() { return localStorage.getItem('mv_token') || ''; },
   set token(v) { v ? localStorage.setItem('mv_token', v) : localStorage.removeItem('mv_token'); },
@@ -934,7 +937,7 @@ function showView(name, withTabs) {
 }
 function demoBanner() {
   return store.demo
-    ? '<div class="demo-banner">Demo — not connected to a server<small>Sample data only. Nothing is sent anywhere. Switch to a live server from Profile → Change server.</small></div>'
+    ? '<div class="demo-banner">Demo — not connected to a server<small>Sample data only. Nothing is sent anywhere. Go online from Profile to use the live server.</small></div>'
     : '';
 }
 function showError(id, msg) {
@@ -944,21 +947,19 @@ function showError(id, msg) {
   el.classList.toggle('show', !!msg);
 }
 
-// 1 — Server settings. This is the first screen: the iPhone needs to know
-// where the Ktor server lives, and the Android emulator address will not work.
+// 1 — Server settings. The live server address is already filled in, so
+// going online is one tap; the box stays editable for a different server.
 function showServer() {
   showView('server', false);
   main.innerHTML =
     '<div class="brand"><div class="logo">M</div><h1>Multivo</h1>' +
     '<p>Chat in your language, read in theirs.</p></div>' +
-    '<div class="card"><h2>Where is your server?</h2>' +
-    '<p style="margin:6px 0 0;color:var(--lavender-muted);font-size:14px">Multivo needs its Ktor server running. ' +
-    'On your iPhone that means the server on your laptop, on the same Wi-Fi — for example ' +
-    '<code>http://192.168.1.5:8080</code> using your laptop’s own IP address. ' +
-    'The Android emulator address <code>10.0.2.2</code> does not work from a real phone.</p>' +
+    '<div class="card"><h2>Go online</h2>' +
+    '<p style="margin:6px 0 0;color:var(--lavender-muted);font-size:14px">The live Multivo server is already filled in below — just tap Go online. ' +
+    'Only change the address if you run your own server instead.</p>' +
     '<label for="server-url">Server URL</label>' +
-    '<input id="server-url" type="url" inputmode="url" placeholder="http://192.168.1.5:8080" value="' + esc(store.serverUrl) + '">' +
-    '<button class="btn" id="btn-health">Save &amp; check server</button>' +
+    '<input id="server-url" type="url" inputmode="url" placeholder="https://multivo.onrender.com" value="' + esc(store.serverUrl) + '">' +
+    '<button class="btn" id="btn-health">Go online</button>' +
     '<div class="error" id="server-error"></div>' +
     '<div class="note" id="server-health" hidden></div>' +
     (store.token && store.serverUrl
@@ -969,7 +970,7 @@ function showServer() {
   $('#btn-health').onclick = async () => {
     const url = $('#server-url').value.trim();
     showError('server-error', '');
-    if (!url) { showError('server-error', 'Type your server address first — for example http://192.168.1.5:8080'); return; }
+    if (!url) { showError('server-error', 'Type a server address first — the live one is https://multivo.onrender.com'); return; }
     store.serverUrl = url; store.demo = false;
     const btn = $('#btn-health'); btn.disabled = true; btn.textContent = 'Checking…';
     try {
@@ -982,8 +983,8 @@ function showServer() {
       showAuth();
     } catch (e) {
       showError('server-error', 'Could not reach that server: ' + e.message +
-        ' Check the address, that the server is running (./gradlew :server:run), and that your phone is on the same Wi-Fi.');
-    } finally { btn.disabled = false; btn.textContent = 'Save & check server'; }
+        ' The live server sleeps when nobody uses it and takes about a minute to wake — tap Go online again in a minute. If you typed your own address, check the server is running and the address is right.');
+    } finally { btn.disabled = false; btn.textContent = 'Go online'; }
   };
   const cont = $('#btn-continue');
   if (cont) cont.onclick = async () => { await enterApp(); };
@@ -1803,7 +1804,7 @@ async function showProfile() {
     '</select><small>Plum dark is the default. Your choice is saved on this phone.</small></div>' +
     '<div class="card"><h2>Server</h2>' +
     '<p style="color:var(--lavender-muted);font-size:14px;margin:6px 0">' + (store.demo ? 'Demo mode — no server.' : 'Connected to<br><code>' + esc(store.serverUrl) + '</code>') + '</p>' +
-    '<button class="btn secondary" id="btn-change-server">Change server</button>' +
+    '<button class="btn secondary" id="btn-change-server">' + (store.demo ? 'Go online' : 'Change server') + '</button>' +
     '<button class="btn ghost" id="btn-signout">Sign out</button></div>';
   $('#btn-save-profile').onclick = async () => {
     showError('profile-error', '');

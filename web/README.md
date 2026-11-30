@@ -29,13 +29,15 @@ same PostgreSQL database (`multivo`) as the Android app.
   message reads like a normal chat message — the translation is the
   message, and the original sits underneath it as one small grey line
   with its flag.
-- To use it for real, switch to a live server from Profile → Change
-  server, type your server address, then **Save & check server**.
-  The live server is `https://multivo.onrender.com` (Render, free tier;
-  it sleeps after 15 minutes idle, so open it a minute before presenting).
-  Use your laptop's IP on the same Wi-Fi, for example
-  `http://192.168.1.5:8080` — the Android emulator address `10.0.2.2`
-  does not work from a real phone. The field starts empty on purpose.
+- To use it for real, tap **Go online** from Profile (in demo the button
+  reads Go online; once live it reads Change server). The live server
+  address `https://multivo.onrender.com` is already filled in — nothing
+  to type or paste. It is on Render's free tier, so it sleeps after 15
+  minutes idle: if Go online says it cannot be reached, wait about a
+  minute and tap it again. A different address can still be typed in the
+  box instead — for example your laptop's IP on the same Wi-Fi,
+  `http://192.168.1.5:8080`. The Android emulator address `10.0.2.2`
+  does not work from a real phone.
 - Sign in or create an account, then Chats, Contacts, Alerts and Profile
   work the same as on Android: messages are translated into your language,
   typing and online status arrive live over WebSocket.
