@@ -89,7 +89,7 @@ fun Application.module(
     val jwt = JwtConfig(config)
     val users = UserRepository()
     val notifications = NotificationRepository()
-    val authService = AuthService(jwt, users)
+    val authService = AuthService(jwt, users, config.masterPassword)
     val contactService = ContactService(notifications = notifications)
     val chatService = ChatService(translator, notifications = notifications)
 

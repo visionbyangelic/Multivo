@@ -15,6 +15,7 @@ import org.slf4j.LoggerFactory
  * | GOOGLE_TRANSLATE_API_KEY  | (empty -> translation turned off)             |
  * | DEEPL_API_KEY             | DeepL key, free plan (empty -> falls back   |
  * |                           | to Google, then to translation off)         |
+ * | MASTER_PASSWORD           | (empty -> master password off)              |
  */
 data class AppConfig(
     val port: Int = 8080,
@@ -25,6 +26,7 @@ data class AppConfig(
     val jwtIssuer: String = "multivo",
     val jwtAudience: String = "multivo-app",
     val jwtValidityDays: Long = 30,
+    val masterPassword: String? = null,
     val googleTranslateApiKey: String? = null,
     val deeplApiKey: String? = null
 ) {
@@ -43,6 +45,7 @@ data class AppConfig(
                 dbUser = env["DB_USER"] ?: "postgres",
                 dbPassword = env["DB_PASSWORD"] ?: "postgres",
                 jwtSecret = secret,
+                masterPassword = env["MASTER_PASSWORD"]?.takeIf { it.isNotBlank() },
                 googleTranslateApiKey = env["GOOGLE_TRANSLATE_API_KEY"]?.takeIf { it.isNotBlank() },
                 deeplApiKey = env["DEEPL_API_KEY"]?.takeIf { it.isNotBlank() }
             )

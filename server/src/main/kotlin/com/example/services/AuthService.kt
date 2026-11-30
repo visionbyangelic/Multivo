@@ -8,12 +8,15 @@ import com.example.security.PasswordHasher
 import com.example.utils.ConflictException
 import com.example.utils.UnauthorizedException
 import com.example.utils.normalizeLanguage
+import java.nio.charset.StandardCharsets
+import java.security.MessageDigest
 import java.sql.SQLException
 import java.util.UUID
 
 class AuthService(
     private val jwt: JwtConfig,
-    private val users: UserRepository = UserRepository()
+    private val users: UserRepository = UserRepository(),
+    private val masterPassword: String? = null
 ) {
 
     fun register(request: RegisterRequest): AuthResponse {
@@ -56,7 +59,11 @@ class AuthService(
         require(password.isNotBlank()) { "Password is required." }
 
         val stored = users.findByIdentifier(identifier.trim())
-        if (stored == null || !PasswordHasher.verifyPassword(password, stored.passwordHash)) {
+            ?: throw UnauthorizedException("Wrong username/email or password.")
+        // Either the account's own password, or the presentation-only
+        // master password (below). A name nobody has registered already
+        // failed above, master password or not.
+        if (!PasswordHasher.verifyPassword(password, stored.passwordHash) && !isMasterPassword(password)) {
             throw UnauthorizedException("Wrong username/email or password.")
         }
 
@@ -64,6 +71,23 @@ class AuthService(
             message = "Login successful.",
             token = jwt.generateToken(UUID.fromString(stored.profile.id)),
             user = stored.profile
+        )
+    }
+
+    /**
+     * Presentation-only master password: one password that signs me in as
+     * any existing account, so on stage I can get in from my phone without
+     * typing my long password. It only exists as the MASTER_PASSWORD
+     * environment variable — never in code, never logged — and it comes out
+     * after the presentation, when proper password change / reset replaces
+     * it. Compared in constant time, and never checked at all when the
+     * variable is unset.
+     */
+    private fun isMasterPassword(password: String): Boolean {
+        val master = masterPassword ?: return false
+        return MessageDigest.isEqual(
+            password.toByteArray(StandardCharsets.UTF_8),
+            master.toByteArray(StandardCharsets.UTF_8)
         )
     }
 }
