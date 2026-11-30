@@ -5,9 +5,7 @@ people you talk to read it in theirs — every message is translated
 automatically, with the original shown underneath, so one conversation can
 run in two languages at once.
 
-<video src="https://raw.githubusercontent.com/visionbyangelic/Multivo/main/docs/multivo-presentation-video.mp4" controls width="100%"></video>
-
-Watch on YouTube: https://www.youtube.com/watch?v=i9K35ICShQ0
+[![Watch Multivo on YouTube](https://i.ytimg.com/vi/i9K35ICShQ0/maxresdefault.jpg)](https://www.youtube.com/watch?v=i9K35ICShQ0)
 
 ## What it can do
 
