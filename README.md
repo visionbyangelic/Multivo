@@ -1,11 +1,56 @@
-# Multivo – chat in your language, read in theirs
+# Multivo — chat in your language, read in theirs
 
-One Android Studio project with two parts:
+Multivo is a multilingual chat app. You write in your language, and the
+people you talk to read it in theirs. Every message is translated
+automatically, with the original shown underneath, so one conversation can
+run in two languages at once.
 
-| Module    | What it is                                    | How to run                         |
-|-----------|-----------------------------------------------|------------------------------------|
-| `:server` | Ktor backend (Kotlin) + PostgreSQL            | `./gradlew :server:run`            |
-| `:app`    | Android app (Kotlin, Jetpack Compose)         | Run the **app** configuration      |
+<video src="https://raw.githubusercontent.com/visionbyangelic/Multivo/main/docs/multivo-presentation-video.mp4" controls width="100%"></video>
+
+## What it can do
+
+- **Live translation** — 18 languages: English, French, Spanish, Portuguese,
+  German, Italian, Dutch, Russian, Arabic, Turkish, Hindi, Chinese, Japanese,
+  Korean, Swahili, Yoruba, Igbo and Hausa. You read everything in your
+  language; they read it in theirs.
+- **Voice notes, photos and stickers** — send a voice note (up to 60 seconds),
+  a photo, or one of the animal stickers.
+- **Moments** — photo updates with a caption, translated for everyone, gone
+  after 24 hours.
+- **Make it yours** — themes, chat wallpapers, and your own photos as your
+  profile picture or a chat wallpaper.
+- **Contacts and groups** — find people, send a request, chat one-to-one or
+  in a group.
+- **Read receipts, typing and online status** — live over WebSocket.
+- **Two ways in** — the Android app, or the web app in a browser. Same
+  account, same chats, same server.
+
+## Screenshots
+
+| | | |
+|---|---|---|
+| <img src="docs/screenshots/chat-translation.png" width="260"> | <img src="docs/screenshots/themes.png" width="260"> | <img src="docs/screenshots/stickers-wallpaper-voice.png" width="260"> |
+| *A chat in two languages — English on top, Korean underneath* | *Themes change the whole app — this is Kakao yellow* | *Stickers, a photo wallpaper and a voice note in one chat* |
+| <img src="docs/screenshots/find-people.png" width="260"> | <img src="docs/screenshots/personalize.png" width="260"> | |
+| *Find people and add them* | *New accounts pick a theme and a picture straight away* | |
+
+## Try it
+
+- **Web app:** https://multivo-web.vercel.app — sign in or create an account,
+  no install needed.
+- **Website:** https://multivo-frontend.vercel.app
+
+## How it works
+
+One backend serves every client. The server is Kotlin with Ktor and
+PostgreSQL; the Android app is Kotlin with Jetpack Compose; the web app is
+plain HTML and JavaScript in `web/` — no build step, no Android Studio
+needed. All three talk to the same server and the same database.
+
+Translation is done on the server: DeepL (free key, no billing needed) when
+it is set, Google Translate as a fallback. Messages travel live over
+WebSocket, and every message is stored with its translations, so each person
+always reads the chat in their own language.
 
 ## 1. Prepare the database (once)
 
@@ -65,9 +110,9 @@ Studio, Mac or Xcode needed, no build step. It is a mobile web app
 (`index.html` + `app.js`) that talks to the same Ktor server and the same
 `multivo` database as the Android app: same sign-in, chats, contacts,
 groups, notifications and profile, with live messages over WebSocket.
-Open the hosted `web/` link on an iPhone, try demo mode (no server needed),
-or point it at your laptop's server address, then Share → Add to Home
-Screen. See `web/README.md` for the details.
+Open the hosted `web/` link on an iPhone and sign in or create an account —
+it connects to the live server straight away. Share → Add to Home Screen
+puts it on the home screen like an app. See `web/README.md` for the details.
 
 ## 5. Tests
 
@@ -106,3 +151,7 @@ MULTIVO_LIVE_URL=http://localhost:8080 ./gradlew :app:testDebugUnitTest --tests 
 | WS | `/ws?token=JWT` | live `new_message`, `typing_*`, `user_online/offline`, `notification` |
 
 All authenticated routes need `Authorization: Bearer <token>`.
+
+## Tech
+
+Kotlin 2.2.0 · Ktor 3.3.3 · Jetpack Compose · PostgreSQL 14+ · Flyway · DeepL
