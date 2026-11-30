@@ -1,8 +1,8 @@
 /* Multivo — iPhone web version.
  *
  * Same app as the Android version, same Ktor backend, no build step.
- * Open index.html in a browser (or serve this folder statically), pick a
- * server or try demo mode, and sign in. Everything the Android client does
+ * Open index.html in a browser (or serve this folder statically) and sign in
+ * — it connects to the live server straight away. Everything the Android client does
  * lives here too, using the same endpoints (see Routes.kt / MultivoApi.kt):
  *   GET  /health, /languages
  *   POST /auth/register, /auth/login
@@ -108,7 +108,7 @@ function avatarHtml(user, title, online) {
 }
 // The server's conversation participants do not carry a picture yet, so
 // for a live chat we fetch the other person's public profile once and
-// remember it. Demo mode never calls this (there is no server).
+// remember it.
 const picCache = {}; // userId -> profilePicture url ('' when they have none)
 function picFor(user) {
   if (!user) return null;
@@ -116,7 +116,7 @@ function picFor(user) {
   return (id && picCache[id]) || null;
 }
 async function ensurePic(user) {
-  if (!user || store.demo) return false;
+  if (!user) return false;
   const id = user.userId || user.id;
   if (!id || user.profilePicture || picCache[id] !== undefined) return false;
   picCache[id] = '';
@@ -340,6 +340,7 @@ const WALLPAPERS = [
   { id: 'midnight', label: 'Midnight', bg: '#1B1035', pattern: 'paws' },
 ];
 function wallpaperKey(id) { return 'multivo.wallpaper.' + id; }
+function wallpaperImgKey(id) { return 'multivo.wallpaper.img.' + id; }
 function getWallpaper(id) {
   const saved = localStorage.getItem(wallpaperKey(id));
   return WALLPAPERS.some((w) => w.id === saved) ? saved : 'theme';
@@ -347,8 +348,19 @@ function getWallpaper(id) {
 function applyChatWallpaper(id) {
   const box = document.getElementById('chat-messages');
   if (!box) return;
-  const w = WALLPAPERS.find((x) => x.id === getWallpaper(id)) || WALLPAPERS[0];
   const typing = document.getElementById('typing');
+  const img = localStorage.getItem(wallpaperImgKey(id));
+  if (img) {
+    // A photo from the gallery beats every preset for this room.
+    box.style.backgroundColor = '';
+    box.style.backgroundImage = 'url("' + img + '")';
+    box.style.backgroundSize = 'cover';
+    box.style.backgroundPosition = 'center';
+    if (typing) typing.style.background = '';
+    return;
+  }
+  box.style.backgroundSize = ''; box.style.backgroundPosition = '';
+  const w = WALLPAPERS.find((x) => x.id === getWallpaper(id)) || WALLPAPERS[0];
   if (!w.bg) {
     box.style.backgroundColor = ''; box.style.backgroundImage = '';
     if (typing) typing.style.background = '';
@@ -373,19 +385,16 @@ function msgTime(iso) {
 }
 
 // ---------- saved state (localStorage) ----------
-// The live server is the default: tapping Go online connects straight to
-// it, the same address the Android app uses. A saved address still wins
-// over this default. (The old Android emulator address
-// http://10.0.2.2:8080 never worked from a real iPhone, so the default
-// is the live server, not an empty box.)
+// The live server is fixed: the app always talks to
+// https://multivo.onrender.com, the same address the Android app uses.
+// There is no server screen and no address box any more — the app is
+// live from the moment the site opens.
 const DEFAULT_SERVER_URL = 'https://multivo.onrender.com';
 const store = {
   get serverUrl() { return (localStorage.getItem('mv_server_url') || DEFAULT_SERVER_URL).trim(); },
   set serverUrl(v) { localStorage.setItem('mv_server_url', (v || '').trim()); },
   get token() { return localStorage.getItem('mv_token') || ''; },
   set token(v) { v ? localStorage.setItem('mv_token', v) : localStorage.removeItem('mv_token'); },
-  get demo() { return localStorage.getItem('mv_demo') === '1'; },
-  set demo(v) { v ? localStorage.setItem('mv_demo', '1') : localStorage.removeItem('mv_demo'); },
 };
 
 const state = {
@@ -480,98 +489,14 @@ function detectLanguage(text) {
   return best || mine;
 }
 
-// ---------- demo data ----------
-// Copied from the Android preview data (ui/preview/SampleData.kt) so the
-// demo feels like the real app. Times are relative to "now" when loaded.
-function minutesAgo(m) { return new Date(Date.now() - m * 60000).toISOString(); }
-const DEMO = {
-  me: { id: 'me', username: 'angelic', fullName: 'Angelic', email: 'angelic@example.com',
-        bio: 'Lagos · coffee · languages', profilePicture: 'https://multivo-web.vercel.app/avatars/angelic.svg',
-        preferredLanguage: 'en', isOnline: true },
-  users: [
-    { id: 'u1', username: 'amelie', fullName: 'Amélie Laurent', profilePicture: null, preferredLanguage: 'fr', isOnline: true, relationship: 'contact' },
-    { id: 'u2', username: 'diego', fullName: 'Diego Ramírez', profilePicture: null, preferredLanguage: 'es', isOnline: false, relationship: 'contact' },
-    { id: 'u3', username: 'yuki', fullName: 'Yuki Tanaka', profilePicture: null, preferredLanguage: 'ja', isOnline: true, relationship: 'contact' },
-    { id: 'u4', username: 'tunde', fullName: 'Tunde Bakare', profilePicture: null, preferredLanguage: 'yo', isOnline: false, relationship: 'none' },
-    { id: 'u5', username: 'lena', fullName: 'Lena Fischer', profilePicture: null, preferredLanguage: 'de', isOnline: false, relationship: 'request_sent' },
-    { id: 'u6', username: 'kemi', fullName: 'Kemi Adeyemi', profilePicture: null, preferredLanguage: 'en', isOnline: true, relationship: 'request_received' },
-  ],
-  requests: [
-    { id: 'r1', sender: { id: 'u6', username: 'kemi', fullName: 'Kemi Adeyemi', profilePicture: null, preferredLanguage: 'en', isOnline: true },
-      receiver: { id: 'me', username: 'angelic', fullName: 'Angelic', profilePicture: null, preferredLanguage: 'en', isOnline: true },
-      status: 'pending', createdAt: minutesAgo(30) },
-  ],
-  conversations: [
-    { id: 'c1', title: 'Amélie Laurent', isGroup: false, createdBy: 'me', createdAt: minutesAgo(600), updatedAt: minutesAgo(2),
-      participants: [
-        { userId: 'me', username: 'angelic', fullName: 'Angelic', preferredLanguage: 'en', isOnline: true },
-        { userId: 'u1', username: 'amelie', fullName: 'Amélie Laurent', preferredLanguage: 'fr', isOnline: true },
-      ],
-      lastMessage: { id: 'm4', conversationId: 'c1', senderId: 'me', senderName: 'Angelic', originalText: 'See you there 🙌', originalLanguage: 'en', translatedText: null, targetLanguage: null, createdAt: minutesAgo(2) },
-      unreadCount: 0 },
-    { id: 'c2', title: 'Diego Ramírez', isGroup: false, createdBy: 'u2', createdAt: minutesAgo(3000), updatedAt: minutesAgo(90),
-      participants: [
-        { userId: 'me', username: 'angelic', fullName: 'Angelic', preferredLanguage: 'en', isOnline: true },
-        { userId: 'u2', username: 'diego', fullName: 'Diego Ramírez', preferredLanguage: 'es', isOnline: false },
-      ],
-      lastMessage: { id: 'm9', conversationId: 'c2', senderId: 'u2', senderName: 'Diego Ramírez', originalText: '¿Mañana a las diez?', originalLanguage: 'es', translatedText: 'Tomorrow at ten?', targetLanguage: 'en', createdAt: minutesAgo(90) },
-      unreadCount: 2 },
-    { id: 'c3', title: 'Weekend trip', isGroup: true, createdBy: 'me', createdAt: minutesAgo(5000), updatedAt: minutesAgo(1500),
-      participants: [
-        { userId: 'me', username: 'angelic', fullName: 'Angelic', preferredLanguage: 'en', isOnline: true },
-        { userId: 'u1', username: 'amelie', fullName: 'Amélie Laurent', preferredLanguage: 'fr', isOnline: true },
-        { userId: 'u3', username: 'yuki', fullName: 'Yuki Tanaka', preferredLanguage: 'ja', isOnline: true },
-      ],
-      lastMessage: { id: 'm10', conversationId: 'c3', senderId: 'u3', senderName: 'Yuki Tanaka', originalText: '電車は9時です', originalLanguage: 'ja', translatedText: 'The train is at 9', targetLanguage: 'en', createdAt: minutesAgo(1500) },
-      unreadCount: 5 },
-  ],
-  messages: {
-    c1: [
-      { id: 'm1', conversationId: 'c1', senderId: 'u1', senderName: 'Amélie Laurent', originalText: 'Salut Angelic ! Tu es libre ce soir ?', originalLanguage: 'fr', translatedText: 'Hi Angelic! Are you free tonight?', targetLanguage: 'en', createdAt: minutesAgo(42) },
-      { id: 'm2', conversationId: 'c1', senderId: 'me', senderName: 'Angelic', originalText: 'Yes! Dinner at 8?', originalLanguage: 'en', translatedText: null, targetLanguage: null, createdAt: minutesAgo(40) },
-      { id: 'm3', conversationId: 'c1', senderId: 'u1', senderName: 'Amélie Laurent', originalText: 'Parfait, je réserve une table près du port.', originalLanguage: 'fr', translatedText: "Perfect, I'll book a table near the harbour.", targetLanguage: 'en', createdAt: minutesAgo(38) },
-      { id: 'm4', conversationId: 'c1', senderId: 'me', senderName: 'Angelic', originalText: 'See you there 🙌', originalLanguage: 'en', translatedText: null, targetLanguage: null, createdAt: minutesAgo(2) },
-    ],
-    c2: [
-      { id: 'm8', conversationId: 'c2', senderId: 'me', senderName: 'Angelic', originalText: 'Hola Diego, long time!', originalLanguage: 'en', translatedText: null, targetLanguage: null, createdAt: minutesAgo(100) },
-      { id: 'm9', conversationId: 'c2', senderId: 'u2', senderName: 'Diego Ramírez', originalText: '¿Mañana a las diez?', originalLanguage: 'es', translatedText: 'Tomorrow at ten?', targetLanguage: 'en', createdAt: minutesAgo(90) },
-    ],
-    c3: [
-      { id: 'm11', conversationId: 'c3', senderId: 'u1', senderName: 'Amélie Laurent', originalText: 'Je prends les billets de train.', originalLanguage: 'fr', translatedText: "I'll get the train tickets.", targetLanguage: 'en', createdAt: minutesAgo(1600) },
-      { id: 'm10', conversationId: 'c3', senderId: 'u3', senderName: 'Yuki Tanaka', originalText: '電車は9時です', originalLanguage: 'ja', translatedText: 'The train is at 9', targetLanguage: 'en', createdAt: minutesAgo(1500) },
-    ],
-  },
-  notifications: [
-    { id: 'n1', title: 'New message', body: 'Amélie Laurent sent you a message', type: 'new_message', referenceId: 'c1', isRead: false, createdAt: minutesAgo(2) },
-    { id: 'n2', title: 'Contact request', body: 'Kemi Adeyemi wants to connect with you', type: 'contact_request', referenceId: 'r1', isRead: false, createdAt: minutesAgo(30) },
-    { id: 'n3', title: 'Group message', body: 'Yuki Tanaka messaged Weekend trip', type: 'new_message', referenceId: 'c3', isRead: true, createdAt: minutesAgo(1500) },
-  ],
-  // Moments in demo mode: a picture and a caption in each person's own
-  // language, translated underneath for you. Gone after 24 hours, like live.
-  stories: [
-    { id: 's1', userId: 'u1', fullName: 'Amélie Laurent', profilePicture: null,
-      caption: 'Le marché ce matin — les fleurs sont magnifiques !', imageData: 'avatars/french.svg',
-      captionLanguage: 'fr', createdAt: minutesAgo(50), expiresAt: new Date(Date.now() + 23 * 3600 * 1000).toISOString() },
-    { id: 's2', userId: 'u3', fullName: 'Yuki Tanaka', profilePicture: null,
-      caption: '桜がきれいです！', imageData: 'avatars/japanese.svg',
-      captionLanguage: 'ja', createdAt: minutesAgo(180), expiresAt: new Date(Date.now() + 21 * 3600 * 1000).toISOString() },
-    { id: 's3', userId: 'u6', fullName: 'Kemi Adeyemi', profilePicture: null,
-      caption: 'Lagos sunsets never miss.', imageData: null,
-      captionLanguage: 'en', createdAt: minutesAgo(300), expiresAt: new Date(Date.now() + 19 * 3600 * 1000).toISOString() },
-    { id: 's4', userId: 'u2', fullName: 'Diego Ramírez', profilePicture: null,
-      caption: 'Hoy cocino paella para todos.', imageData: null,
-      captionLanguage: 'es', createdAt: minutesAgo(700), expiresAt: new Date(Date.now() + 12 * 3600 * 1000).toISOString() },
-  ],
-};
-
 // ---------- API layer ----------
-// One function for every call. In demo mode it answers from DEMO above;
-// live, it talks to the Ktor server with the saved JWT.
+// One function for every call. It talks to the Ktor server with the
+// saved JWT (no token yet on the sign-in screen, where only /health
+// and the auth calls run).
 function baseUrl() { return store.serverUrl.replace(/\/+$/, ''); }
 
 async function api(path, opts) {
   opts = opts || {};
-  if (store.demo) return demoApi(path, opts);
   const res = await fetch(baseUrl() + path, {
     method: opts.method || 'GET',
     headers: Object.assign(
@@ -584,228 +509,16 @@ async function api(path, opts) {
   if (!res.ok) {
     let msg = 'Server error (' + res.status + ').';
     try { const data = await res.json(); if (data && data.error) msg = data.error; } catch (e) { /* keep default */ }
-    if (res.status === 401) { signOut(); }
+    // A 401 during sign-in or sign-up is just a wrong password (or an
+    // account that does not exist) — there is no session to kill, and
+    // signing out here would throw the user off the sign-in screen and
+    // swallow the error message. Only an authenticated call going stale
+    // signs out.
+    if (res.status === 401 && path !== '/auth/login' && path !== '/auth/register') { signOut(); }
     const err = new Error(msg); err.status = res.status; throw err;
   }
   if (res.status === 204) return null;
   return res.json();
-}
-
-// Demo answers, shaped exactly like the server's JSON so the screens
-// above never know the difference. A tiny delay keeps it feeling real.
-function demoApi(path, opts) {
-  return new Promise((resolve, reject) => {
-    setTimeout(() => {
-      try { resolve(demoHandle(path, opts)); }
-      catch (e) { reject(e); }
-    }, 150);
-  });
-}
-function demoHandle(path, opts) {
-  const method = opts.method || 'GET';
-  const fail = (msg) => { throw new Error(msg); };
-  if (path === '/health') return { status: 'ok', database: 'demo', translation: 'demo' };
-  if (path === '/languages') return FALLBACK_LANGUAGES;
-  if (path === '/auth/login' && method === 'POST') {
-    if (!opts.body.identifier || !opts.body.password) fail('Enter your username or email and password.');
-    return { message: 'Welcome back.', token: 'demo-token', user: DEMO.me };
-  }
-  if (path === '/auth/register' && method === 'POST') {
-    const b = opts.body;
-    if (!b.username || !b.fullName || !b.email || !b.password) fail('Fill in every field.');
-    if (b.password.length < 8) fail('Password must contain at least 8 characters.');
-    return { message: 'Account created.', token: 'demo-token',
-      user: Object.assign({}, DEMO.me, { username: b.username, fullName: b.fullName, email: b.email, preferredLanguage: b.preferredLanguage || 'en' }) };
-  }
-  if (path === '/users/me' && method === 'GET') return DEMO.me;
-  if (path === '/users/me' && method === 'PUT') {
-    Object.assign(DEMO.me, opts.body);
-    return DEMO.me;
-  }
-  if (path.startsWith('/users/search')) {
-    const q = decodeURIComponent((path.split('q=')[1] || '').split('&')[0]).toLowerCase();
-    if (q.length < 2) fail('Type at least 2 characters to search.');
-    return DEMO.users.filter((u) => (u.fullName + ' ' + u.username).toLowerCase().includes(q));
-  }
-  if (path === '/contacts' && method === 'GET')
-    return DEMO.users.filter((u) => u.relationship === 'contact');
-  if (path === '/contacts/requests' && method === 'GET') return DEMO.requests;
-  if (path === '/contacts/requests' && method === 'POST') {
-    const u = DEMO.users.find((x) => x.id === opts.body.receiverId);
-    if (!u) fail('User not found.');
-    u.relationship = 'request_sent';
-    return { id: 'r-demo-' + Date.now(), sender: DEMO.me, receiver: u, status: 'pending', createdAt: new Date().toISOString() };
-  }
-  if (/^\/contacts\/requests\/[^/]+\/(accept|reject)$/.test(path) && method === 'POST') {
-    const id = path.split('/')[3], accept = path.endsWith('/accept');
-    const req = DEMO.requests.find((r) => r.id === id);
-    if (!req) fail('Request not found.');
-    DEMO.requests = DEMO.requests.filter((r) => r.id !== id);
-    const sender = DEMO.users.find((u) => u.id === req.sender.id);
-    if (sender) sender.relationship = accept ? 'contact' : 'none';
-    return Object.assign({}, req, { status: accept ? 'accepted' : 'rejected' });
-  }
-  if (path.startsWith('/contacts/') && method === 'DELETE') {
-    const u = DEMO.users.find((x) => x.id === path.split('/')[2]);
-    if (u) u.relationship = 'none';
-    return { message: 'Contact removed.' };
-  }
-  if (path === '/conversations' && method === 'GET') return DEMO.conversations;
-  if (path === '/conversations/private' && method === 'POST') {
-    const u = DEMO.users.find((x) => x.id === opts.body.userId);
-    if (!u) fail('User not found.');
-    let conv = DEMO.conversations.find((c) => !c.isGroup && c.participants.some((p) => p.userId === u.id));
-    if (!conv) {
-      conv = { id: 'c-demo-' + Date.now(), title: u.fullName, isGroup: false, createdBy: 'me',
-        createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-        participants: [
-          { userId: 'me', username: DEMO.me.username, fullName: DEMO.me.fullName, preferredLanguage: DEMO.me.preferredLanguage, isOnline: true },
-          { userId: u.id, username: u.username, fullName: u.fullName, preferredLanguage: u.preferredLanguage, isOnline: u.isOnline },
-        ], lastMessage: null, unreadCount: 0 };
-      DEMO.conversations.unshift(conv);
-      DEMO.messages[conv.id] = [];
-    }
-    return conv;
-  }
-  if (path === '/conversations/groups' && method === 'POST') {
-    const parts = (opts.body.participantIds || []).map((id) => DEMO.users.find((u) => u.id === id)).filter(Boolean);
-    const conv = { id: 'c-demo-' + Date.now(), title: opts.body.title || 'New group', isGroup: true, createdBy: 'me',
-      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
-      participants: [{ userId: 'me', username: DEMO.me.username, fullName: DEMO.me.fullName, preferredLanguage: DEMO.me.preferredLanguage, isOnline: true }]
-        .concat(parts.map((u) => ({ userId: u.id, username: u.username, fullName: u.fullName, preferredLanguage: u.preferredLanguage, isOnline: u.isOnline }))),
-      lastMessage: null, unreadCount: 0 };
-    DEMO.conversations.unshift(conv);
-    DEMO.messages[conv.id] = [];
-    return conv;
-  }
-  const msgMatch = path.match(/^\/conversations\/([^/]+)\/messages(?:\?limit=(\d+))?$/);
-  if (msgMatch && method === 'GET') return (DEMO.messages[msgMatch[1]] || []).slice(-(parseInt(msgMatch[2] || '100', 10)));
-  if (msgMatch && method === 'POST') {
-    const conv = DEMO.conversations.find((c) => c.id === msgMatch[1]);
-    if (!conv) fail('Conversation not found.');
-    const m = { id: 'm-demo-' + Date.now(), conversationId: conv.id, senderId: 'me', senderName: DEMO.me.fullName,
-      originalText: opts.body.text || '', originalLanguage: opts.body.originalLanguage || DEMO.me.preferredLanguage,
-      translatedText: null, targetLanguage: null, createdAt: new Date().toISOString(),
-      audioData: opts.body.audioData || null, imageData: opts.body.imageData || null,
-      stickerId: opts.body.stickerId || null, readBy: [] };
-    (DEMO.messages[conv.id] = DEMO.messages[conv.id] || []).push(m);
-    conv.lastMessage = m; conv.updatedAt = m.createdAt;
-    return m;
-  }
-  if (path === '/stories/feed' && method === 'GET') return DEMO.stories.slice();
-  if (path === '/stories' && method === 'POST') {
-    const s = { id: 's-demo-' + Date.now(), userId: 'me', fullName: DEMO.me.fullName,
-      profilePicture: DEMO.me.profilePicture || null, caption: opts.body.caption || null,
-      imageData: opts.body.imageData || null, captionLanguage: opts.body.captionLanguage || DEMO.me.preferredLanguage,
-      createdAt: new Date().toISOString(),
-      expiresAt: new Date(Date.now() + 24 * 3600 * 1000).toISOString() };
-    DEMO.stories.unshift(s);
-    return s;
-  }
-  if (path.startsWith('/stories/') && method === 'DELETE') {
-    DEMO.stories = DEMO.stories.filter((s) => s.id !== path.split('/')[2]);
-    return { message: 'Story deleted.' };
-  }
-  if (/^\/conversations\/[^/]+\/read$/.test(path) && method === 'POST') {
-    const conv = DEMO.conversations.find((c) => c.id === path.split('/')[2]);
-    if (conv) conv.unreadCount = 0;
-    return { message: 'Marked as read.' };
-  }
-  if (/^\/conversations\/[^/]+\/clear$/.test(path) && method === 'POST') {
-    const cid = path.split('/')[2];
-    DEMO.messages[cid] = [];
-    const conv = DEMO.conversations.find((c) => c.id === cid);
-    if (conv) { conv.lastMessage = null; conv.unreadCount = 0; }
-    return { message: 'Chat cleared.' };
-  }
-  if (path === '/notifications' && method === 'GET') return DEMO.notifications;
-  if (path === '/notifications/read-all' && method === 'POST') {
-    DEMO.notifications.forEach((n) => { n.isRead = true; });
-    return { message: 'All notifications marked as read.' };
-  }
-  fail('Demo does not cover this yet: ' + path);
-}
-
-// ---------- demo replies ----------
-// In demo mode there is no server and nobody on the other end — so when
-// you send a message, the other person answers anyway, in their own
-// language with the English translation underneath. That is the whole
-// point of Multivo, and a preview that only shows old messages cannot
-// demonstrate it. Replies cycle, one per conversation at a time.
-const DEMO_REPLIES = {
-  u1: [ // Amélie Laurent, French
-    { originalText: 'Oui, avec plaisir !', originalLanguage: 'fr', translatedText: 'Yes, with pleasure!', targetLanguage: 'en' },
-    { originalText: 'Parfait, on fait comme ça.', originalLanguage: 'fr', translatedText: "Perfect, let's do it that way.", targetLanguage: 'en' },
-    { originalText: 'Tu es libre demain ?', originalLanguage: 'fr', translatedText: 'Are you free tomorrow?', targetLanguage: 'en' },
-  ],
-  u2: [ // Diego Ramírez, Spanish
-    { originalText: '¡Claro que sí!', originalLanguage: 'es', translatedText: 'Of course!', targetLanguage: 'en' },
-    { originalText: 'Me parece perfecto.', originalLanguage: 'es', translatedText: 'That sounds perfect to me.', targetLanguage: 'en' },
-    { originalText: '¿Nos vemos mañana?', originalLanguage: 'es', translatedText: 'Shall we meet tomorrow?', targetLanguage: 'en' },
-  ],
-  u3: [ // Yuki Tanaka, Japanese
-    { originalText: 'いいですね！', originalLanguage: 'ja', translatedText: 'Sounds good!', targetLanguage: 'en' },
-    { originalText: '明日は大丈夫です。', originalLanguage: 'ja', translatedText: 'Tomorrow works for me.', targetLanguage: 'en' },
-    { originalText: '楽しみにしています！', originalLanguage: 'ja', translatedText: "I'm looking forward to it!", targetLanguage: 'en' },
-  ],
-  u4: [ // Tunde Bakare, Yoruba
-    { originalText: 'Ó dára!', originalLanguage: 'yo', translatedText: "That's good!", targetLanguage: 'en' },
-    { originalText: 'Ẹ ṣeun!', originalLanguage: 'yo', translatedText: 'Thank you!', targetLanguage: 'en' },
-  ],
-  u5: [ // Lena Fischer, German
-    { originalText: 'Klingt gut!', originalLanguage: 'de', translatedText: 'Sounds good!', targetLanguage: 'en' },
-    { originalText: 'Bis morgen!', originalLanguage: 'de', translatedText: 'See you tomorrow!', targetLanguage: 'en' },
-  ],
-  u6: [ // Kemi Adeyemi, English — same language, so no translation
-    { originalText: 'Sounds good to me!', originalLanguage: 'en', translatedText: null, targetLanguage: null },
-    { originalText: "Let's do it!", originalLanguage: 'en', translatedText: null, targetLanguage: null },
-  ],
-};
-const demoReplyIndex = {};   // conversationId -> next reply to use
-const demoReplyPending = {}; // conversationId -> a reply is already on its way
-function scheduleDemoReply(conversationId) {
-  if (demoReplyPending[conversationId]) return;
-  const conv = state.conversations.find((c) => c.id === conversationId);
-  if (!conv) return;
-  // Prefer someone online; a group answers through its first online member.
-  const other = conv.participants.find((p) => p.userId !== (state.me && state.me.id) && p.isOnline)
-    || conv.participants.find((p) => p.userId !== (state.me && state.me.id));
-  if (!other) return;
-  const replies = DEMO_REPLIES[other.userId] || DEMO_REPLIES.u6;
-  const idx = demoReplyIndex[conversationId] || 0;
-  const reply = replies[idx % replies.length];
-  demoReplyIndex[conversationId] = idx + 1;
-  demoReplyPending[conversationId] = true;
-  // Typing… then the reply, delivered through the same path a live
-  // message takes, so badges, previews and the chat view all update.
-  setTimeout(() => {
-    if (state.currentChat === conversationId) {
-      state.typingUsers[conversationId] = other.fullName;
-      renderTyping();
-    }
-  }, 1200);
-  setTimeout(() => {
-    delete demoReplyPending[conversationId];
-    delete state.typingUsers[conversationId];
-    if (state.currentChat === conversationId) renderTyping();
-    // The other person read what I sent — that is what turns my single
-    // tick into two. Live, the server works this out; in demo, say so here.
-    (DEMO.messages[conversationId] || []).forEach((x) => {
-      if (x.senderId === 'me') x.readBy = [other.userId];
-    });
-    if (state.currentChat === conversationId) renderMessages();
-    // Sometimes the answer is a sticker, not words — the animal that
-    // matches the person answering.
-    const stickerFor = { u1: 'french', u2: 'spanish', u3: 'japanese', u4: 'english', u5: 'german', u6: 'english' };
-    const useSticker = Math.random() < 0.25 && stickerFor[other.userId];
-    const m = { id: 'm-demo-' + Date.now(), conversationId, senderId: other.userId, senderName: other.fullName,
-      originalText: useSticker ? '' : reply.originalText, originalLanguage: reply.originalLanguage,
-      translatedText: useSticker ? null : reply.translatedText, targetLanguage: reply.targetLanguage,
-      createdAt: new Date().toISOString(), audioData: null, imageData: null,
-      stickerId: useSticker ? stickerFor[other.userId] : null, readBy: [] };
-    (DEMO.messages[conversationId] = DEMO.messages[conversationId] || []).push(m);
-    handleSocketEvent({ type: 'new_message', message: m });
-  }, 2800);
 }
 
 // ---------- live data + WebSocket ----------
@@ -836,7 +549,7 @@ function wsUrl() {
   return base + '/ws?token=' + encodeURIComponent(store.token);
 }
 function connectWS() {
-  if (store.demo || !store.token || !store.serverUrl) return; // demo has no server to listen to
+  if (!store.token || !store.serverUrl) return;
   disconnectWS();
   try {
     ws = new WebSocket(wsUrl());
@@ -922,23 +635,37 @@ function handleSocketEvent(ev) {
 }
 
 function signOut() {
-  store.token = ''; store.demo = false; state.me = null; state.currentChat = null;
+  store.token = ''; state.me = null; state.currentChat = null;
   disconnectWS();
-  showServer();
+  showAuth();
 }
 
+// Waking the server. The free Render server sleeps after 15 minutes idle
+// and takes about a minute to wake — so the moment the site loads, the
+// app pings GET /health (no sign-in needed) purely to start it waking.
+// By the time a visitor has typed their password the server is usually
+// up. The promise is shared: the sign-in screen watches it to say
+// "Starting the server…" while it is still pending.
+let wakePromise = null, wakeDone = false, wakeFailed = false;
+function wakeServer() {
+  if (!wakePromise) {
+    wakePromise = fetch(baseUrl() + '/health')
+      .then((res) => { if (!res.ok) throw new Error('Server error (' + res.status + ').'); return res.json(); })
+      .then(() => { wakeDone = true; })
+      .catch(() => { wakeFailed = true; });
+  }
+  return wakePromise;
+}
+
+// 1 — Auth: sign in, or create an account.
+
 // ---------- screens ----------
-let currentView = 'server';
+let currentView = 'auth';
 function showView(name, withTabs) {
   currentView = name;
   main.classList.toggle('no-tabs', !withTabs);
   tabsEl.classList.toggle('hidden', !withTabs);
   document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
-}
-function demoBanner() {
-  return store.demo
-    ? '<div class="demo-banner">Demo — not connected to a server<small>Sample data only. Nothing is sent anywhere. Go online from Profile to use the live server.</small></div>'
-    : '';
 }
 function showError(id, msg) {
   const el = document.getElementById(id);
@@ -947,64 +674,19 @@ function showError(id, msg) {
   el.classList.toggle('show', !!msg);
 }
 
-// 1 — Server settings. The live server address is already filled in, so
-// going online is one tap; the box stays editable for a different server.
-function showServer() {
-  showView('server', false);
-  main.innerHTML =
-    '<div class="brand"><div class="logo">M</div><h1>Multivo</h1>' +
-    '<p>Chat in your language, read in theirs.</p></div>' +
-    '<div class="card"><h2>Go online</h2>' +
-    '<p style="margin:6px 0 0;color:var(--lavender-muted);font-size:14px">The live Multivo server is already filled in below — just tap Go online. ' +
-    'Only change the address if you run your own server instead.</p>' +
-    '<label for="server-url">Server URL</label>' +
-    '<input id="server-url" type="url" inputmode="url" placeholder="https://multivo.onrender.com" value="' + esc(store.serverUrl) + '">' +
-    '<button class="btn" id="btn-health">Go online</button>' +
-    '<div class="error" id="server-error"></div>' +
-    '<div class="note" id="server-health" hidden></div>' +
-    (store.token && store.serverUrl
-      ? '<button class="btn secondary" id="btn-continue">Continue — I’m already signed in</button>' : '') +
-    '<button class="btn secondary" id="btn-demo">Try demo mode — no server needed</button>' +
-    '<small style="margin-top:14px">Tip: once this page is open, use Share → Add to Home Screen ' +
-    'and Multivo will sit on your Home Screen like an app.</small></div>';
-  $('#btn-health').onclick = async () => {
-    const url = $('#server-url').value.trim();
-    showError('server-error', '');
-    if (!url) { showError('server-error', 'Type a server address first — the live one is https://multivo.onrender.com'); return; }
-    store.serverUrl = url; store.demo = false;
-    const btn = $('#btn-health'); btn.disabled = true; btn.textContent = 'Checking…';
-    try {
-      const health = await api('/health');
-      const box = $('#server-health');
-      box.hidden = false;
-      box.textContent = 'Server is up — status: ' + health.status + ', database: ' + health.database +
-        ', translation: ' + health.translation + '. Now sign in below.';
-      await loadLanguages();
-      showAuth();
-    } catch (e) {
-      showError('server-error', 'Could not reach that server: ' + e.message +
-        ' The live server sleeps when nobody uses it and takes about a minute to wake — tap Go online again in a minute. If you typed your own address, check the server is running and the address is right.');
-    } finally { btn.disabled = false; btn.textContent = 'Go online'; }
-  };
-  const cont = $('#btn-continue');
-  if (cont) cont.onclick = async () => { await enterApp(); };
-  $('#btn-demo').onclick = async () => { enterDemo(); };
-}
-
 // 2 — Auth: sign in, or create an account.
 let authMode = 'login';
 function showAuth() {
   showView('auth', false);
   main.innerHTML =
     '<div class="brand"><div class="logo">M</div><h1>Multivo</h1><p>Chat in your language, read in theirs.</p></div>' +
-    demoBanner() +
+    '<div class="note" id="server-note" hidden></div>' +
     '<div class="card"><h2 id="auth-title">Sign in</h2>' +
     '<div class="seg"><button id="seg-login" class="active">Sign in</button>' +
     '<button id="seg-register">Create account</button></div>' +
     '<div id="auth-fields"></div>' +
     '<div class="error" id="auth-error"></div>' +
-    '<button class="btn" id="btn-auth">Sign in</button>' +
-    '<button class="btn ghost" id="btn-back-server">← Change server</button></div>';
+    '<button class="btn" id="btn-auth">Sign in</button></div>';
   const renderFields = () => {
     $('#auth-title').textContent = authMode === 'login' ? 'Sign in' : 'Create an account';
     $('#btn-auth').textContent = authMode === 'login' ? 'Sign in' : 'Create account';
@@ -1022,9 +704,21 @@ function showAuth() {
         '<small>New messages will be translated into this language for you.</small>';
   };
   renderFields();
+  // While the first wake-up ping is still out, say so honestly — the
+  // free server takes about a minute to wake when it has been asleep.
+  const updateServerNote = () => {
+    const note = $('#server-note');
+    if (!note) return;
+    if (wakeDone) { note.hidden = true; return; }
+    note.hidden = false;
+    note.textContent = wakeFailed
+      ? 'Could not reach the server — check your connection, then try signing in again in a minute.'
+      : 'Starting the server… it takes about a minute when it has been asleep.';
+  };
+  updateServerNote();
+  wakeServer().then(updateServerNote);
   $('#seg-login').onclick = () => { authMode = 'login'; renderFields(); showError('auth-error', ''); };
   $('#seg-register').onclick = () => { authMode = 'register'; renderFields(); showError('auth-error', ''); };
-  $('#btn-back-server').onclick = () => showServer();
   $('#btn-auth').onclick = async () => {
     showError('auth-error', '');
     const btn = $('#btn-auth'); btn.disabled = true;
@@ -1040,13 +734,22 @@ function showAuth() {
           preferredLanguage: $('#f-lang').value || 'en' } });
       }
       store.token = res.token; state.me = res.user;
-      await enterApp();
-    } catch (e) { showError('auth-error', e.message); }
+      if (authMode === 'register') showPersonalize();
+      else await enterApp();
+    } catch (e) {
+      // Stay on the sign-in screen and say why, in plain words: a wrong
+      // password, a missing account, or a server still waking up.
+      const raw = (e && e.message) || '';
+      const unreachable = /failed to fetch|networkerror|load failed/i.test(raw);
+      showError('auth-error', unreachable
+        ? 'Could not reach the server — it may still be waking up. Wait a moment and try again.'
+        : (raw || 'Something went wrong — try again.'));
+    }
     finally { btn.disabled = false; }
   };
 }
 
-// After sign-in (live or demo): load the basics, open the socket, show chats.
+// After sign-in: load the basics, open the socket, show chats.
 async function enterApp() {
   try { await loadMe(); } catch (e) { /* /users/me failing means the token is stale */ signOut(); return; }
   await loadLanguages();
@@ -1063,8 +766,7 @@ function showChats() {
 function renderChats() {
   main.innerHTML =
     '<div class="topbar"><h2>Chats</h2><span style="font-size:13px;color:var(--lavender-muted)">' +
-    (store.demo ? 'Demo' : (state.wsConnected ? '● Live' : '○ Connecting…')) + '</span></div>' +
-    demoBanner() +
+    (state.wsConnected ? '● Live' : '○ Connecting…') + '</span></div>' +
     '<div class="list" id="chat-list"></div>';
   const list = $('#chat-list');
   if (!state.conversations.length) {
@@ -1104,8 +806,10 @@ async function openChat(id) {
       '<button class="chat-menu-opt" id="btn-wallpaper">🖼️ Wallpaper</button>' +
       '<button class="chat-menu-opt danger" id="btn-clear-chat">🧹 Clear chat</button></div>' +
     '<div class="wallpaper-row" id="wallpaper-row" hidden><span class="lbl">Wallpaper</span>' +
-      WALLPAPERS.map((w) => '<button class="wall-swatch' + (w.id === getWallpaper(id) ? ' active' : '') + '" data-wall="' + w.id + '" style="background:' + (w.bg || 'var(--chat-bg)') + '" title="' + esc(w.label) + '">' + (w.id === 'theme' ? 'Aa' : '') + '</button>').join('') + '</div>' +
-    demoBanner() +
+      WALLPAPERS.map((w) => '<button class="wall-swatch' + (w.id === getWallpaper(id) ? ' active' : '') + '" data-wall="' + w.id + '" style="background:' + (w.bg || 'var(--chat-bg)') + '" title="' + esc(w.label) + '">' + (w.id === 'theme' ? 'Aa' : '') + '</button>').join('') +
+      '<button class="wall-swatch' + (localStorage.getItem(wallpaperImgKey(id)) ? ' active' : '') + '" id="wall-gallery" title="Photo from my gallery" style="font-size:18px">📷</button>' +
+      '<input type="file" id="wallpaper-input" accept="image/*" hidden></div>' +
+    '<div class="error" id="wallpaper-error" style="margin:8px 12px 0"></div>' +
     '<div id="chat-messages"></div>' +
     '<div class="typing" id="typing"></div>' +
     '<div class="attach-sheet" id="attach-sheet" hidden>' +
@@ -1136,10 +840,28 @@ async function openChat(id) {
   document.querySelectorAll('#wallpaper-row [data-wall]').forEach((b) => {
     b.onclick = () => {
       localStorage.setItem(wallpaperKey(id), b.dataset.wall);
+      // A preset clears a gallery photo for this room, and vice versa.
+      localStorage.removeItem(wallpaperImgKey(id));
+      const g = $('#wall-gallery'); if (g) g.classList.remove('active');
       document.querySelectorAll('#wallpaper-row [data-wall]').forEach((x) => x.classList.toggle('active', x === b));
       applyChatWallpaper(id);
     };
   });
+  $('#wall-gallery').onclick = () => $('#wallpaper-input').click();
+  $('#wallpaper-input').onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    showError('wallpaper-error', '');
+    try {
+      // A gallery wallpaper stays on this phone only, like the presets.
+      const url = await downscalePhoto(file, 1200, 0.7);
+      localStorage.setItem(wallpaperImgKey(id), url);
+      document.querySelectorAll('#wallpaper-row [data-wall]').forEach((x) => x.classList.remove('active'));
+      $('#wall-gallery').classList.add('active');
+      applyChatWallpaper(id);
+    } catch (err) { showError('wallpaper-error', err.message); }
+  };
   $('#btn-clear-chat').onclick = async () => {
     if (!confirm('Clear this chat? Every message disappears from your view. The other person keeps their copy.')) return;
     try {
@@ -1185,7 +907,6 @@ async function openChat(id) {
       renderMessages();
       const conv2 = state.conversations.find((c) => c.id === id);
       if (conv2) { conv2.lastMessage = m; conv2.updatedAt = m.createdAt; }
-      if (store.demo) scheduleDemoReply(id); // demo: the other person answers
     } catch (e) {
       $('#chat-messages').innerHTML += '<div class="error show">Could not send: ' + esc(e.message) + '</div>';
     } finally {
@@ -1207,7 +928,6 @@ async function openChat(id) {
       renderMessages();
       const conv2 = state.conversations.find((c) => c.id === id);
       if (conv2) { conv2.lastMessage = m; conv2.updatedAt = m.createdAt; }
-      if (store.demo) scheduleDemoReply(id); // demo: the other person answers
     } catch (e) {
       $('#chat-messages').innerHTML += '<div class="error show">Could not send: ' + esc(e.message) + '</div>';
     } finally {
@@ -1422,9 +1142,39 @@ function closeImageViewer() {
   const v = document.getElementById('img-viewer');
   if (v) v.remove();
 }
-// A picture's src: the server stores raw base64, the demo stores a file
-// path for its sample stories — both need to become something an <img>
-// can show. NOTE: a JPEG's base64 starts with "/9j/" — that leading slash
+// A photo from the phone gallery, resized on this phone before it is
+// used: a full camera photo is far too big to store as a profile
+// picture or a wallpaper, so the long side is capped and it is saved
+// as a JPEG data URL. Rejects when the file is not an image or cannot
+// be read — the caller shows the message and changes nothing.
+function downscalePhoto(file, maxSide, quality) {
+  return new Promise((resolve, reject) => {
+    if (!file || !file.type || !file.type.startsWith('image/')) {
+      reject(new Error('That file is not a photo — pick an image.')); return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read that photo. Try another one.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('Could not open that photo. Try another one.'));
+      img.onload = () => {
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w; canvas.height = h;
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+// A picture's src: the server stores raw base64, a story can also hold a
+// file path — both need to become something an <img> can show. NOTE: a
+// JPEG's base64 starts with "/9j/" — that leading slash
 // is part of the picture, not a file path, so never treat a leading "/"
 // as a path here or every phone photo breaks.
 function imgSrc(data) {
@@ -1492,7 +1242,9 @@ async function showContacts() {
   showView('contacts', true);
   main.innerHTML =
     '<div class="topbar"><h2>Contacts</h2><button class="icon-btn" id="btn-new-group">+ New group</button></div>' +
-    demoBanner() +
+    '<div id="angelic-section"><h3 style="margin-top:16px">Find a friend</h3>' +
+    '<small>Angelic runs Multivo — start here.</small>' +
+    '<div class="list" id="angelic-card"><div class="empty">Looking for Angelic…</div></div></div>' +
     '<div id="group-form"></div>' +
     '<label for="search">Find people</label>' +
     '<input id="search" type="search" placeholder="Type at least 2 characters…" autocomplete="off">' +
@@ -1517,6 +1269,24 @@ async function showContacts() {
     }, 400);
   });
   await reloadContacts();
+  // The suggested friend: Angelic herself, so anyone opening the app
+  // can find her and say hi — that is how the presentation demo starts.
+  // Fetched live by username, never hardcoded: if her account ever
+  // changed, the card follows it. (It hides when the viewer is
+  // Angelic herself — she cannot add herself.)
+  try {
+    const found = await api('/users/search?q=Angelic');
+    const meId = state.me ? state.me.id : null;
+    const angelic = (found || []).find((u) => (u.username || '').toLowerCase() === 'angelic' && u.id !== meId);
+    const section = $('#angelic-section'), box = $('#angelic-card');
+    if (angelic && box) {
+      box.innerHTML = searchRow(angelic);
+      wireSearchRows(box);
+    } else if (section) { section.hidden = true; }
+  } catch (e) {
+    const section = $('#angelic-section');
+    if (section) section.hidden = true; // search below still works
+  }
 }
 function searchRow(u) {
   // relationship comes from the server: contact | request_sent |
@@ -1657,7 +1427,7 @@ function renderGroupForm() {
 async function showNotifications() {
   showView('notifications', true);
   main.innerHTML = '<div class="topbar"><h2>Alerts</h2>' +
-    '<button class="icon-btn" id="btn-read-all">Mark all read</button></div>' + demoBanner() +
+    '<button class="icon-btn" id="btn-read-all">Mark all read</button></div>' +
     '<div class="list" id="notif-list"></div>';
   $('#btn-read-all').onclick = async () => {
     try { await api('/notifications/read-all', { method: 'POST' }); await refreshBadges(); showNotifications(); }
@@ -1684,7 +1454,6 @@ async function showMoments() {
   showView('moments', true);
   main.innerHTML =
     '<div class="topbar"><h2>Moments</h2><button class="icon-btn" id="btn-new-moment">+ New moment</button></div>' +
-    demoBanner() +
     '<div id="moment-form"></div>' +
     '<div class="list" id="moment-list"><div class="empty">Loading moments…</div></div>';
   $('#btn-new-moment').onclick = () => renderMomentForm();
@@ -1780,8 +1549,11 @@ async function showProfile() {
   if (!state.me) { try { await loadMe(); } catch (e) { signOut(); return; } }
   await loadLanguages();
   const me = state.me;
+  // A gallery photo is stored as a data URL — it belongs in the preview,
+  // not pasted into the link field where it would fill the whole box.
+  const picIsData = (me.profilePicture || '').startsWith('data:');
   main.innerHTML =
-    '<div class="topbar"><h2>Profile</h2></div>' + demoBanner() +
+    '<div class="topbar"><h2>Profile</h2></div>' +
     '<div class="card" style="text-align:center">' +
     (me.profilePicture
       ? '<img src="' + esc(me.profilePicture) + '" alt="" style="width:84px;height:84px;border-radius:50%;object-fit:cover;margin:0 auto;display:block">'
@@ -1792,7 +1564,12 @@ async function showProfile() {
     '<div class="card"><h2>Edit profile</h2>' +
     '<label for="p-fullname">Full name</label><input id="p-fullname" value="' + esc(me.fullName) + '">' +
     '<label for="p-bio">Bio</label><input id="p-bio" value="' + esc(me.bio || '') + '" placeholder="A line about you">' +
-    '<label for="p-pic">Profile picture (image link)</label><input id="p-pic" type="url" value="' + esc(me.profilePicture || '') + '" placeholder="https://…">' +
+    '<label for="p-pic">Profile picture (image link)</label><input id="p-pic" type="url" value="' + esc(picIsData ? '' : (me.profilePicture || '')) + '" placeholder="https://…">' +
+    '<div style="display:flex;gap:10px;align-items:center;margin-top:10px">' +
+    '<button type="button" class="btn secondary" id="btn-gallery-pic" style="width:auto;margin:0">📷 From my gallery</button>' +
+    '<img id="gallery-pic-preview" src="' + esc(picIsData ? me.profilePicture : '') + '"' + (picIsData ? '' : ' hidden') + ' style="width:48px;height:48px;border-radius:50%;object-fit:cover">' +
+    '</div><input type="file" id="gallery-pic-input" accept="image/*" hidden>' +
+    '<small>Or pick a photo from your phone — it is resized here before it is saved.</small>' +
     '<label for="p-lang">I read messages in</label><select id="p-lang">' +
     (state.languages || FALLBACK_LANGUAGES).map((l) =>
       '<option value="' + esc(l.code) + '"' + (l.code === me.preferredLanguage ? ' selected' : '') + '>' + esc(l.name) + '</option>').join('') +
@@ -1803,25 +1580,139 @@ async function showProfile() {
     Object.keys(THEMES).map((k) => '<option value="' + k + '"' + (k === currentTheme() ? ' selected' : '') + '>' + esc(THEMES[k].label) + '</option>').join('') +
     '</select><small>Plum dark is the default. Your choice is saved on this phone.</small></div>' +
     '<div class="card"><h2>Server</h2>' +
-    '<p style="color:var(--lavender-muted);font-size:14px;margin:6px 0">' + (store.demo ? 'Demo mode — no server.' : 'Connected to<br><code>' + esc(store.serverUrl) + '</code>') + '</p>' +
-    '<button class="btn secondary" id="btn-change-server">' + (store.demo ? 'Go online' : 'Change server') + '</button>' +
+    '<p style="color:var(--lavender-muted);font-size:14px;margin:6px 0">Connected to the live server<br><code>' + esc(store.serverUrl) + '</code></p>' +
     '<button class="btn ghost" id="btn-signout">Sign out</button></div>';
+  // A gallery photo and a link are the same choice: whichever was
+  // touched last wins. galleryPic starts as the saved picture when it
+  // is a data URL, so saving without touching the picture keeps it.
+  let galleryPic = picIsData ? me.profilePicture : '';
+  $('#btn-gallery-pic').onclick = () => $('#gallery-pic-input').click();
+  $('#gallery-pic-input').onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    showError('profile-error', '');
+    try {
+      const url = await downscalePhoto(file, 512, 0.8);
+      galleryPic = url;
+      $('#p-pic').value = '';
+      const prev = $('#gallery-pic-preview');
+      prev.src = url; prev.hidden = false;
+    } catch (err) { showError('profile-error', err.message); }
+  };
+  $('#p-pic').addEventListener('input', () => {
+    galleryPic = '';
+    const prev = $('#gallery-pic-preview'); if (prev) prev.hidden = true;
+  });
   $('#btn-save-profile').onclick = async () => {
     showError('profile-error', '');
     try {
       state.me = await api('/users/me', { method: 'PUT', body: {
         fullName: $('#p-fullname').value.trim(),
         bio: $('#p-bio').value.trim() || null,
-        profilePicture: $('#p-pic').value.trim() || null,
+        profilePicture: galleryPic || $('#p-pic').value.trim() || null,
         preferredLanguage: $('#p-lang').value } });
       showProfile();
     } catch (e) { showError('profile-error', e.message); }
   };
-  $('#btn-change-server').onclick = () => { store.token = ''; disconnectWS(); showServer(); };
   $('#btn-signout').onclick = () => signOut();
   $('#p-theme').onchange = (e) => {
     localStorage.setItem('mv_theme', e.target.value);
     applyTheme(e.target.value);
+  };
+}
+
+// "Make it yours" — shown once, right after sign-up, never after
+// sign-in. A new account picks a theme and a picture straight away, so
+// they get a feel of those features even if they never find them in
+// Profile later. Skip keeps the defaults: Plum, no picture.
+const AVATAR_CHOICES = [
+  { label: 'No picture', src: '' },
+  { label: 'Angelic', src: 'avatars/angelic.svg' },
+  { label: 'Mr Chu', src: 'avatars/chinese.svg' },
+  { label: 'Monsieur Laurent', src: 'avatars/french.svg' },
+  { label: 'Kim Tae', src: 'avatars/korean.svg' },
+  { label: 'Sarima', src: 'avatars/english.svg' },
+  { label: 'Lucía', src: 'avatars/spanish.svg' },
+  { label: 'Yuki', src: 'avatars/japanese.svg' },
+  { label: 'Lukas', src: 'avatars/german.svg' },
+];
+function showPersonalize() {
+  showView('personalize', false);
+  const me = state.me || {};
+  let pickedPic = '';
+  main.innerHTML =
+    '<div class="brand"><div class="logo">M</div><h1>Make it yours</h1>' +
+    '<p>Pick a theme and a picture — a quick taste of what Multivo can look like. You can change both later in Profile.</p></div>' +
+    '<div class="card"><h2>Theme</h2>' +
+    '<div id="theme-picks" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">' +
+    Object.keys(THEMES).map((k) =>
+      '<button class="wall-swatch' + (k === currentTheme() ? ' active' : '') + '" data-theme="' + k + '" style="width:52px;height:52px;background:' + THEMES[k].chatBg + ';border-color:' + THEMES[k].accent + '" title="' + esc(THEMES[k].label) + '"></button>').join('') +
+    '</div><small>Tap one to try it — the whole app changes straight away.</small></div>' +
+    '<div class="card"><h2>Profile picture</h2>' +
+    '<div id="pic-picks" style="display:flex;gap:10px;flex-wrap:wrap;margin-top:10px">' +
+    AVATAR_CHOICES.map((a, i) =>
+      '<button data-pic="' + esc(a.src) + '" title="' + esc(a.label) + '" style="width:56px;height:56px;border-radius:50%;border:2px solid ' + (i === 0 ? 'var(--violet-400)' : 'var(--outline)') + ';background:var(--plum-700);padding:0;overflow:hidden">' +
+      (a.src ? '<img src="' + esc(a.src) + '" alt="' + esc(a.label) + '" style="width:100%;height:100%;object-fit:cover">' : '<span style="font-size:22px">?</span>') + '</button>').join('') +
+    '</div><small>Tap one to pick it — or leave it blank.</small>' +
+    '<div style="display:flex;gap:10px;align-items:center;margin-top:12px">' +
+    '<button class="btn secondary" id="btn-gallery-pic" style="width:auto;margin:0">📷 From my gallery</button>' +
+    '<img id="gallery-pic-preview" hidden style="width:56px;height:56px;border-radius:50%;object-fit:cover">' +
+    '</div><input type="file" id="gallery-pic-input" accept="image/*" hidden>' +
+    '<div class="error" id="personalize-error"></div></div>' +
+    '<button class="btn" id="btn-personalize-done">Continue to Multivo</button>' +
+    '<button class="btn ghost" id="btn-personalize-skip">Skip for now</button>';
+  // A theme tap previews live and saves straight away, exactly the way
+  // Profile saves it — so a Skip later only resets it on purpose.
+  const themeBtns = main.querySelectorAll('#theme-picks [data-theme]');
+  themeBtns.forEach((b) => {
+    b.onclick = () => {
+      localStorage.setItem('mv_theme', b.dataset.theme);
+      applyTheme(b.dataset.theme);
+      themeBtns.forEach((x) => x.classList.toggle('active', x === b));
+    };
+  });
+  const picBtns = main.querySelectorAll('#pic-picks [data-pic]');
+  picBtns.forEach((b) => {
+    b.onclick = () => {
+      pickedPic = b.dataset.pic;
+      const prev = $('#gallery-pic-preview'); if (prev) prev.hidden = true;
+      picBtns.forEach((x) => { x.style.borderColor = x === b ? 'var(--violet-400)' : 'var(--outline)'; });
+    };
+  });
+  $('#btn-gallery-pic').onclick = () => $('#gallery-pic-input').click();
+  $('#gallery-pic-input').onchange = async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    showError('personalize-error', '');
+    try {
+      const url = await downscalePhoto(file, 512, 0.8);
+      pickedPic = url;
+      const prev = $('#gallery-pic-preview');
+      prev.src = url; prev.hidden = false;
+      picBtns.forEach((x) => { x.style.borderColor = 'var(--outline)'; });
+    } catch (err) { showError('personalize-error', err.message); }
+  };
+  $('#btn-personalize-done').onclick = async () => {
+    const btn = $('#btn-personalize-done');
+    btn.disabled = true; btn.textContent = 'Saving…';
+    try {
+      if (pickedPic) {
+        // PUT /users/me is a full overwrite: send all four fields.
+        state.me = await api('/users/me', { method: 'PUT', body: {
+          fullName: me.fullName, bio: me.bio || null,
+          profilePicture: pickedPic, preferredLanguage: me.preferredLanguage } });
+      }
+    } catch (e) { /* a picture failing to save never blocks entering the app */ }
+    await enterApp();
+  };
+  $('#btn-personalize-skip').onclick = async () => {
+    // Skip keeps the defaults: Plum, no picture — even if a theme was
+    // tapped to preview it on this screen.
+    localStorage.setItem('mv_theme', 'plum');
+    applyTheme('plum');
+    await enterApp();
   };
 }
 
@@ -1838,22 +1729,12 @@ document.querySelectorAll('.tab').forEach((tab) => {
   });
 });
 
-// Demo mode: open the app itself, with your friend's sample chats,
-// so the first thing anyone sees is the app, not a setup screen.
-// The server screen is still reachable from Profile → Change server.
-function enterDemo() {
-  store.demo = true; store.token = 'demo-token';
-  state.me = DEMO.me; state.languages = FALLBACK_LANGUAGES;
-  state.conversations = DEMO.conversations; state.notifications = DEMO.notifications;
-  showChats();
-}
-
-// First screen: the app itself. A saved live session resumes into the
-// real server; a saved demo resumes into the demo; everyone else opens
-// straight into the demo chats — no server setup screen first.
+// First screen: the live app. The server is woken the moment the site
+// loads, a saved session resumes into the live app, and everyone else
+// sees Multivo and the sign-in screen — no demo, no server screen.
 (async function init() {
   applyTheme(currentTheme());
-  if (store.demo) { enterDemo(); return; }
-  if (store.serverUrl && store.token) { await enterApp(); return; }
-  enterDemo();
+  wakeServer();
+  if (store.token) { await enterApp(); return; }
+  showAuth();
 })();
