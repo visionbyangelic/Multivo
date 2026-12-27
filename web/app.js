@@ -389,7 +389,7 @@ function msgTime(iso) {
 // https://multivo.onrender.com, the same address the Android app uses.
 // There is no server screen and no address box any more — the app is
 // live from the moment the site opens.
-const DEFAULT_SERVER_URL = 'https://multivo.onrender.com';
+const DEFAULT_SERVER_URL = 'https://multivo-demo2.onrender.com';
 const store = {
   get serverUrl() { return (localStorage.getItem('mv_server_url') || DEFAULT_SERVER_URL).trim(); },
   set serverUrl(v) { localStorage.setItem('mv_server_url', (v || '').trim()); },

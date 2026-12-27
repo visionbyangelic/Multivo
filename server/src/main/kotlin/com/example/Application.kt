@@ -110,6 +110,10 @@ fun Application.module(
     install(CORS) {
         allowHost("multivo-web.vercel.app", schemes = listOf("https"))
         allowHost("visionbyangelic.github.io", schemes = listOf("https"))
+        // Second demo (Dec 2026): the demo-2 web app lives on its own
+        // Vercel project, so its origin needs naming here too, or the
+        // browser blocks its calls the same way it did for the first app.
+        allowHost("multivo-demo2.vercel.app", schemes = listOf("https"))
         allowMethod(HttpMethod.Options)
         allowMethod(HttpMethod.Get)
         allowMethod(HttpMethod.Post)
